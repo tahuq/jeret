@@ -1,0 +1,4 @@
+[project]
+name = "jeret"
+version = "0.1.0"
+description = "Hidden files checks for file paths (python, single file, no dependencies)"
