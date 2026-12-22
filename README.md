@@ -1,96 +1,100 @@
-# jeret
+# bezek
 
-jeret exists because hidden files on file paths kept going wrong in our scripts.
+Three releases were lost to confusion over how far a DNS wildcard reaches, so I made bezek, a lone TypeScript script.
 
-Hidden files checks for file paths (python, single file, no dependencies)
+bezek: TypeScript checker of how far wildcard entries in DNS extend
 
-## Documentation
+## More docs
 
-- [Usage](./USAGE.md)
-- [Design](./DESIGN.md)
+- [How to drive it](./USAGE.md)
+- [Why it is built so](./DESIGN.md)
 
-## Setup
-
-```sh
-pip install git+https://github.com/tahuq/jeret
-```
-
-Zero dependencies; requires Python 3.10 or newer.
-
-## Quick start
+## Getting it
 
 ```sh
-python -m jeret sample.path
+npm i github:gomyx/bezek
 ```
 
-From code:
+One module needing only what the platform ships. Node 20 at the least.
 
-```python
-from main import run
+## Running it
 
-code = run(["--json", "sample.path"])
-raise SystemExit(code)
+```sh
+npx bezek zone.dns
 ```
 
-Returns 0 if nothing was found, 1 if any check failed, 2 if the input could not be read.
+Inside a script:
 
-## Command-line options
+```ts
+import { run as probe } from "./index";
 
-| Option | Effect |
+process.exitCode = probe(["--fail-fast", "zone.dns"]);
+```
+
+Status: 0 nothing found, 1 issues present, 2 file could not be read.
+
+## Command switches
+
+| Switch | Result |
 |---|---|
-| `--json` | emit a JSON array of findings |
-| `--first N` | check only the first N paths |
-| `--apply` | write fixes to a new file |
-| `--stop` | halt after the first failing check |
-| `--from-stdin` | take input on standard input |
+| `--fail-fast` | stop at the first finding |
+| `--write` | save a repaired copy as <input>.fixed |
+| `--format ndjson` | one JSON object per finding |
+| `--limit N` | inspect at most N records |
 
-## The problem
+## Motivation
 
-Case-insensitive file systems make Readme.md and README.md collide. That alone justifies a check. Add the fact that path length limits differ between systems and APIs.
+The short version: wildcard records do not match names that exist with other types. Also, a CNAME cannot coexist with other records at the same name.
 
-## Checks
+## Faults detected
 
-- Windows accepts both slashes but some APIs only one.
-- Symlinks can make two different paths point to one file.
-- Unicode file names may be stored in NFC or NFD depending on the OS.
+- TTLs are cached by resolvers, so lowering one takes effect only after the old TTL.
+- SPF allows at most 10 DNS lookups during evaluation.
+- TXT records longer than 255 bytes are split into several strings.
 
-## Common questions
+## Questions
 
-**CI friendly?**
-Yes; exit status plus optional JSON.
+**Is there a size ceiling?**
+Entries are read singly, therefore disk capacity matters long before memory.
 
-**Why not a full framework?**
-This is meant to be dropped into a script without adding a dependency tree.
+**Will it modify my DNS records?**
+No. `--write` creates a separate file and leaves the original alone.
+
+**What is gained by a single module?**
+Anyone can copy it into a project and audit it over a coffee.
+
+**Does it work in pipelines?**
+That is the main use. Check the exit code, or parse the ndjson.
 
 
-## Reporting issues
+## Contributing
 
-Open an issue with the smallest path that shows the problem.
+A patch accompanied by a sample case is simple to accept.
 
-## Reference
+## Notes on DNS records
 
-Case-insensitive file systems make Readme.md and README.md collide. Path length limits differ between systems and APIs. Windows accepts both slashes but some APIs only one. Symlinks can make two different paths point to one file. Unicode file names may be stored in NFC or NFD depending on the OS. Reserved names like CON and NUL cannot be files on Windows.
+Wildcard records do not match names that exist with other types. A CNAME cannot coexist with other records at the same name. TTLs are cached by resolvers, so lowering one takes effect only after the old TTL. SPF allows at most 10 DNS lookups during evaluation. TXT records longer than 255 bytes are split into several strings. Trailing dots make a name absolute; without one it may be completed with a search domain.
 
-## Example run
+## Sample output
 
 ```
-[OK] jeret path=1 case-insensitive file systems make Readme.md and README.md c
-[OK] jeret path=2 path length limits differ between systems and APIs
-[FIXABLE] jeret path=3 Windows accepts both slashes but some APIs only one
-[OK] jeret path=4 symlinks can make two different paths point to one file
-[WARN] jeret path=5 Unicode file names may be stored in NFC or NFD depending on 
-[WARN] jeret path=6 reserved names like CON and NUL cannot be files on Windows
-[FIXABLE] jeret path=7 case-insensitive file systems make Readme.md and README.md c
+bezek [pass] record #1: wildcard records do not match names that exist with other ty
+bezek [pass] record #2: a CNAME cannot coexist with other records at the same name
+bezek [repair] record #3: TTLs are cached by resolvers, so lowering one takes effect o
+bezek [pass] record #4: SPF allows at most 10 DNS lookups during evaluation
+bezek [repair] record #5: TXT records longer than 255 bytes are split into several str
+bezek [pass] record #6: trailing dots make a name absolute; without one it may be co
+bezek [note] record #7: wildcard records do not match names that exist with other ty
 ```
 
-## How it is tested
+## Tests
 
-Tests run every check against small inputs and compare the result with a golden file. Regressions get a new golden file.
+Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
 
-## Principles
+## Choices made
 
-Stable ordering of results. Fails closed; options open it up. Unclear input is flagged rather than interpreted.
+It begins stringent, and switches ease that. Output is ordered and reproducible. Flags only, no config file.
 
-## Releases
+## History
 
-- No release yet.
+- main: work in progress.
